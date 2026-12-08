@@ -150,6 +150,7 @@ namespace Obfuscar.MsBuild.Tasks {
                 TargetName = This.TargetName,
 
                 InPath = InPath,
+                DestinationPath = string.IsNullOrWhiteSpace(This.OutputDir) ? InPath : This.OutputDir,
                 Module = Module,
                 OutPath = OutPath,
                 OutPathConfig = OutPathConfig,

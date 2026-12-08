@@ -34,6 +34,12 @@ namespace Obfuscar.MsBuild.Tasks {
         public string TargetFileName { get; set; } = string.Empty;
         public string TargetName { get; set; } = string.Empty;
 
+        /// <summary>
+        /// Folder that receives the obfuscated files.
+        /// When blank, the obfuscated files overwrite the originals in <see cref="TargetDir"/>.
+        /// </summary>
+        public string OutputDir { get; set; } = string.Empty;
+
         public bool Diagnostics_TempFolder_Delete { get; set; } = true;
 
 
@@ -50,6 +56,7 @@ namespace Obfuscar.MsBuild.Tasks {
             Log.LogMessage(MessageImportance.High, $@"ProjectDir                = {Args.ProjectDir}");
             Log.LogMessage(MessageImportance.High, $@"TargetDir                 = {Args.TargetDir}");
             Log.LogMessage(MessageImportance.High, $@"TargetFileName            = {Args.TargetFileName}");
+            Log.LogMessage(MessageImportance.High, $@"DestinationPath           = {Args.DestinationPath}");
 
             if (!Args.Obfuscator_Targets.Contains(Args.ConfigurationName)) {
                 Log.LogMessage(MessageImportance.High, $@"'{Args.ConfigurationName}' is not one of '{Args.Obfuscator_Targets.JoinComma()}'.  Not Obfuscating.");
@@ -102,7 +109,7 @@ namespace Obfuscar.MsBuild.Tasks {
 
                 var MoveTask = new Copy() {
                     SourceFiles = FilesToCopy,
-                    DestinationFolder = Args.InPath.ToTaskItem(),
+                    DestinationFolder = Args.DestinationPath.ToTaskItem(),
                     OverwriteReadOnlyFiles = true,
                 }.Initialize(this);
 

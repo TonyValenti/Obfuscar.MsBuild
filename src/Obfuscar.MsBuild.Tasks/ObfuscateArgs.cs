@@ -29,6 +29,7 @@ namespace Obfuscar.MsBuild.Tasks {
         public string TargetName { get; set; } = string.Empty;
 
         public string InPath { get; set; } = string.Empty;
+        public string DestinationPath { get; set; } = string.Empty;
         public string OutPath { get; set; } = string.Empty;
         public string OutPathConfig { get; set; } = string.Empty;
 

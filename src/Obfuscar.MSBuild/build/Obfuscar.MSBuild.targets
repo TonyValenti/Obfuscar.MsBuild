@@ -1,10 +1,17 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
 
   <PropertyGroup>
     <ObfuscarEnabled Condition="'$(ObfuscarEnabled)' == ''">true</ObfuscarEnabled>
     <Obfuscator_ConfigTemplate_ProjectReferences_Append Condition="'$(Obfuscator_ConfigTemplate_ProjectReferences_Append)' == ''">true</Obfuscator_ConfigTemplate_ProjectReferences_Append>
     <Obfuscator_Diagnostics_TempFolder_Delete Condition="'$(Obfuscator_Diagnostics_TempFolder_Delete)' == ''">true</Obfuscator_Diagnostics_TempFolder_Delete>
+
+    <!--
+      true  (default): obfuscate the compiled assembly in obj\ into obj\...\obfuscar\, only when it changed,
+                       and copy that obfuscated file to the output folder. Up-to-date builds do not touch the output.
+      false:           legacy behavior. Obfuscate the assembly in the output folder, in place, after every Build.
+    -->
+    <ObfuscarIncremental Condition="'$(ObfuscarIncremental)' == ''">true</ObfuscarIncremental>
   </PropertyGroup>
 
   <PropertyGroup>
@@ -33,10 +40,101 @@
     </PropertyGroup>
   </Target>
 
+  <!--
+    ============================================================
+    Incremental mode (ObfuscarIncremental=true)
+    ============================================================
+  -->
+
+  <Target Name="_ObfuscarPrepareIncremental"
+          Condition="'$(ObfuscarEnabled)' == 'true' AND '$(ObfuscarIncremental)' == 'true' AND '$(DesignTimeBuild)' != 'true' AND '$(BuildingProject)' != 'false' AND '$(TargetFileName)' != '' AND '$(ObfuscarMsBuildTasksAssembly)' != ''">
+    <PropertyGroup>
+      <_ObfuscarTargets>$(Obfuscator_Targets)</_ObfuscarTargets>
+      <_ObfuscarTargets Condition="'$(_ObfuscarTargets)' == ''">Debug,Release</_ObfuscarTargets>
+      <_ObfuscarTargetsNormalized>,$(_ObfuscarTargets.Replace(' ', '').Replace(';', ',').ToUpperInvariant()),</_ObfuscarTargetsNormalized>
+      <_ObfuscarIncrementalActive>false</_ObfuscarIncrementalActive>
+      <_ObfuscarIncrementalActive Condition="$(_ObfuscarTargetsNormalized.Contains(',$(Configuration.ToUpperInvariant()),'))">true</_ObfuscarIncrementalActive>
+
+      <_ObfuscarIntermediateDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)'))</_ObfuscarIntermediateDir>
+      <_ObfuscarOutputDir>$([MSBuild]::NormalizeDirectory('$(_ObfuscarIntermediateDir)', 'obfuscar'))</_ObfuscarOutputDir>
+    </PropertyGroup>
+
+    <ItemGroup Condition="'$(_ObfuscarIncrementalActive)' == 'true'">
+      <_ObfuscarInputAssembly Include="@(IntermediateAssembly->'%(FullPath)')" />
+      <_ObfuscarOutputAssembly Include="@(IntermediateAssembly->'$(_ObfuscarOutputDir)%(Filename)%(Extension)')" />
+      <_ObfuscarOutputSymbols Include="@(_DebugSymbolsIntermediatePath->'$(_ObfuscarOutputDir)%(Filename)%(Extension)')" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Runs only when the compiled assembly (or the config template) is newer than the obfuscated copy. -->
+  <Target Name="ObfuscarObfuscateIncremental"
+          DependsOnTargets="_ObfuscarPrepareIncremental;ResolveObfuscarConsole"
+          Condition="'$(ObfuscarEnabled)' == 'true' AND '$(ObfuscarIncremental)' == 'true' AND '$(DesignTimeBuild)' != 'true' AND '$(BuildingProject)' != 'false' AND '$(TargetFileName)' != '' AND '$(ObfuscarMsBuildTasksAssembly)' != ''"
+          Inputs="@(_ObfuscarInputAssembly);$(Obfuscator_ConfigTemplate)"
+          Outputs="@(_ObfuscarOutputAssembly)">
+    <Error Condition="'$(_ObfuscarIncrementalActive)' == 'true' AND ('$(Obfuscator_Path)' == '' OR !Exists('$(Obfuscator_Path)'))"
+           Text="Unable to locate Obfuscar.Console.exe. Restore packages so the Obfuscar dependency is available, or set Obfuscator_Path / Obfuscar." />
+
+    <Obfuscate Condition="'$(_ObfuscarIncrementalActive)' == 'true'"
+      Obfuscator_Path="$(Obfuscator_Path)"
+      Obfuscator_ConfigTemplate="$(Obfuscator_ConfigTemplate)"
+      Obfuscator_ConfigTemplate_ProjectReferences_Append="$(Obfuscator_ConfigTemplate_ProjectReferences_Append)"
+      Obfuscator_Targets="$(_ObfuscarTargets)"
+      ConfigurationName="$(Configuration)"
+      SolutionDir="$(SolutionDir)"
+      SolutionFileName="$(SolutionFileName)"
+      SolutionName="$(SolutionName)"
+      ProjectDir="$(ProjectDir)"
+      ProjectFileName="$(MSBuildProjectFile)"
+      ProjectName="$(ProjectName)"
+      ProjectReferences="@(ReferencePath)"
+      TargetDir="$(_ObfuscarIntermediateDir)"
+      TargetFileName="@(IntermediateAssembly->'%(Filename)%(Extension)')"
+      TargetName="$(TargetName)"
+      OutputDir="$(_ObfuscarOutputDir)"
+      Diagnostics_TempFolder_Delete="$(Obfuscator_Diagnostics_TempFolder_Delete)" />
+
+    <Error Condition="'$(_ObfuscarIncrementalActive)' == 'true' AND !Exists('@(_ObfuscarOutputAssembly)')"
+           Text="Obfuscar did not produce '@(_ObfuscarOutputAssembly)'." />
+
+    <!-- Make the output newer than the input even if Obfuscar preserved the original timestamp. -->
+    <Touch Files="@(_ObfuscarOutputAssembly)" Condition="'$(_ObfuscarIncrementalActive)' == 'true'" />
+  </Target>
+
+  <!--
+    Always runs (cheap): points the copy-to-output step at the obfuscated files,
+    so the output folder only changes when the obfuscated files change.
+  -->
+  <Target Name="_ObfuscarUseObfuscatedOutput"
+          BeforeTargets="CopyFilesToOutputDirectory"
+          DependsOnTargets="ObfuscarObfuscateIncremental"
+          Condition="'$(ObfuscarEnabled)' == 'true' AND '$(ObfuscarIncremental)' == 'true' AND '$(DesignTimeBuild)' != 'true' AND '$(BuildingProject)' != 'false' AND '$(TargetFileName)' != '' AND '$(ObfuscarMsBuildTasksAssembly)' != ''">
+
+    <ItemGroup Condition="'$(_ObfuscarIncrementalActive)' == 'true'">
+      <!-- Keep the original compiler output (and the obfuscated copies) from being removed by IncrementalClean. -->
+      <FileWrites Include="@(_ObfuscarInputAssembly)" />
+      <FileWrites Include="$(_ObfuscarOutputDir)**\*" />
+
+      <IntermediateAssembly Remove="@(IntermediateAssembly)" />
+      <IntermediateAssembly Include="@(_ObfuscarOutputAssembly)" />
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(_ObfuscarIncrementalActive)' == 'true' AND Exists('@(_ObfuscarOutputSymbols)')">
+      <_DebugSymbolsIntermediatePath Remove="@(_DebugSymbolsIntermediatePath)" />
+      <_DebugSymbolsIntermediatePath Include="@(_ObfuscarOutputSymbols)" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    ============================================================
+    Legacy mode (ObfuscarIncremental=false)
+    ============================================================
+  -->
+
   <Target Name="ObfuscarObfuscate"
           AfterTargets="Build"
           DependsOnTargets="ResolveObfuscarConsole"
-          Condition="'$(ObfuscarEnabled)' == 'true' AND '$(DesignTimeBuild)' != 'true' AND '$(BuildingProject)' != 'false' AND '$(TargetFileName)' != '' AND '$(ObfuscarMsBuildTasksAssembly)' != ''">
+          Condition="'$(ObfuscarEnabled)' == 'true' AND '$(ObfuscarIncremental)' != 'true' AND '$(DesignTimeBuild)' != 'true' AND '$(BuildingProject)' != 'false' AND '$(TargetFileName)' != '' AND '$(ObfuscarMsBuildTasksAssembly)' != ''">
     <Error Condition="'$(Obfuscator_Path)' == '' OR !Exists('$(Obfuscator_Path)')"
            Text="Unable to locate Obfuscar.Console.exe. Restore packages so the Obfuscar dependency is available, or set Obfuscator_Path / Obfuscar." />
 
