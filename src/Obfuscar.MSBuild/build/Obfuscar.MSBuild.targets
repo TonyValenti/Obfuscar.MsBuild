@@ -35,8 +35,14 @@
       <_ObfuscarConsoleExe Include="$(SolutionDir)packages\Obfuscar.*\tools\Obfuscar.Console.exe" Condition="'$(SolutionDir)' != '' AND '$(SolutionDir)' != '*Undefined*'" />
     </ItemGroup>
 
+    <!-- MSBuild has no Last() item function: batch over the items so the property ends up holding the last one found. -->
     <PropertyGroup>
-      <Obfuscator_Path Condition="('$(Obfuscator_Path)' == '' OR !Exists('$(Obfuscator_Path)')) AND '@(_ObfuscarConsoleExe)' != ''">@(_ObfuscarConsoleExe->Last())</Obfuscator_Path>
+      <_ObfuscarConsoleExeLast />
+      <_ObfuscarConsoleExeLast Condition="'%(_ObfuscarConsoleExe.FullPath)' != ''">%(_ObfuscarConsoleExe.FullPath)</_ObfuscarConsoleExeLast>
+    </PropertyGroup>
+
+    <PropertyGroup>
+      <Obfuscator_Path Condition="('$(Obfuscator_Path)' == '' OR !Exists('$(Obfuscator_Path)')) AND '$(_ObfuscarConsoleExeLast)' != ''">$(_ObfuscarConsoleExeLast)</Obfuscator_Path>
     </PropertyGroup>
   </Target>
 

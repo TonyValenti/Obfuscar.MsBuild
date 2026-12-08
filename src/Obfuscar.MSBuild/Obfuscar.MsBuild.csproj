@@ -7,7 +7,7 @@
 		<Description>Build targets interface for Obfuscar</Description>
 		<PackageTags>Obfuscar MSBuild Targets</PackageTags>
 		<Authors>Enner Pérez, Tony Valenti</Authors>
-		<Version>2.2.53.0</Version>
+		<Version>3.0.2</Version>
 
 		<PackageLicenseExpression>MIT</PackageLicenseExpression>
 		<PackageProjectUrl>https://github.com/ennerperez/msbuild-obfuscar</PackageProjectUrl>
@@ -18,7 +18,7 @@
 		<PackageIconUrl />
 		<PackageReadmeFile>README.md</PackageReadmeFile>
 
-		<PackageReleaseNotes>Includes 'Obfuscar' v2.2.50 in a solution-level NuGet package</PackageReleaseNotes>
+		<PackageReleaseNotes>Includes 'Obfuscar' v3.0.2 in a solution-level NuGet package</PackageReleaseNotes>
 	</PropertyGroup>
 
 	<PropertyGroup>
@@ -31,7 +31,7 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<PackageReference Include="Obfuscar" Version="2.2.50">
+		<PackageReference Include="Obfuscar" Version="3.0.2">
 			<PrivateAssets>none</PrivateAssets>
 			<IncludeAssets>all</IncludeAssets>
 		</PackageReference>
