@@ -1,0 +1,89 @@
+name: Publish to NuGet
+
+# Publishes Obfuscar.MsBuild to NuGet.org.
+#
+# Two ways to trigger:
+#   1. Publish a GitHub Release whose tag is "vX.Y.Z" (e.g. v2.2.53).
+#      The package version is taken from the tag, so you don't have to
+#      edit the .csproj for each release.
+#   2. Run it manually from the Actions tab (workflow_dispatch). In that
+#      case the version in Obfuscar.MsBuild.csproj is used as-is.
+#
+# Authentication uses NuGet.org Trusted Publishing (OIDC): no long-lived
+# API key is stored. At run time the job mints a GitHub OIDC token, the
+# NuGet/login action exchanges it for a short-lived API key, and that key
+# is used for the push.
+#
+# One-time setup:
+#   1. On NuGet.org: account menu -> Trusted Publishing -> add a GitHub policy with
+#        Repository owner:  TonyValenti
+#        Repository:        msbuild-obfuscar
+#        Workflow file:     publish.yml        (file name only, no .github/workflows/ path)
+#        Environment:       (leave empty)
+#        Package(s):        Obfuscar.MsBuild   (or glob Obfuscar.*)
+#   2. Add a repository secret NUGET_USER holding your NuGet.org *account/profile*
+#        name (the name in your nuget.org profile URL, not your email).
+#      (Settings -> Secrets and variables -> Actions -> New repository secret)
+
+on:
+  # Pushing a version tag (e.g. 2.2.53 or v2.2.53) publishes that version.
+  push:
+    tags:
+      - '*.*.*'
+      - 'v*.*.*'
+  # Publishing a GitHub Release whose tag is a version also publishes.
+  release:
+    types: [published]
+  # Manual run from the Actions tab (uses the version in the .csproj).
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write   # required: lets the job request the GitHub OIDC token
+
+jobs:
+  publish:
+    # Windows runner: the package targets net472, so .NET Framework
+    # reference assemblies / targeting packs need to be available.
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Determine version
+        id: ver
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $v = $env:GITHUB_REF_NAME -replace '^v',''
+            "pack_args=-p:Version=$v" >> $env:GITHUB_OUTPUT
+            Write-Host "Packing version $v (from tag $env:GITHUB_REF_NAME)"
+          } else {
+            "pack_args=" >> $env:GITHUB_OUTPUT
+            Write-Host "Packing version from Obfuscar.MsBuild.csproj"
+          }
+
+      - name: Pack
+        run: dotnet pack src/Obfuscar.MSBuild/Obfuscar.MsBuild.csproj -c Release -o artifacts ${{ steps.ver.outputs.pack_args }}
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nupkg
+          path: artifacts/*.nupkg
+
+      # Exchange the GitHub OIDC token for a short-lived NuGet.org API key.
+      - name: NuGet login (OIDC -> temporary API key)
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      - name: Push to NuGet.org
+        run: dotnet nuget push "artifacts/*.nupkg" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate

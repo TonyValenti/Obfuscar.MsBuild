@@ -132,7 +132,7 @@ namespace Obfuscar.MsBuild.Tasks {
                 Obfuscator_ConfigTemplate = Obfuscator_ConfigTemplate,
                 Obfuscator_ConfigTemplate_ProjectReferences_Append = This.Obfuscator_ConfigTemplate_ProjectReferences_Append,
 
-                Obfuscator_Targets = Obfuscator_Targets.SplitComma().ToHashSet(StringComparer.InvariantCultureIgnoreCase),
+                Obfuscator_Targets = new HashSet<string>(Obfuscator_Targets.SplitComma(), StringComparer.InvariantCultureIgnoreCase),
 
 
                 SolutionDir = This.SolutionDir,

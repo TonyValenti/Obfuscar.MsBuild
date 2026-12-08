@@ -14,11 +14,28 @@
     <ObfuscarIncremental Condition="'$(ObfuscarIncremental)' == ''">true</ObfuscarIncremental>
   </PropertyGroup>
 
+  <!--
+    Pick the task assembly that matches the MSBuild host running this build:
+      Core -> netstandard2.0 (dotnet build / dotnet publish)
+      Full -> net472         (MSBuild.exe / Visual Studio)
+    A net472 task assembly cannot be loaded by the .NET (Core) MSBuild, which is why
+    'dotnet publish' previously failed with "Could not load file or assembly
+    'Microsoft.Build.Framework, Version=15.1.0.0'".
+  -->
   <PropertyGroup>
-    <ObfuscarMsBuildTasksAssembly Condition="'$(ObfuscarMsBuildTasksAssembly)' == '' AND Exists('$(MSBuildThisFileDirectory)..\tools\Obfuscar.MsBuild.Tasks.dll')">$(MSBuildThisFileDirectory)..\tools\Obfuscar.MsBuild.Tasks.dll</ObfuscarMsBuildTasksAssembly>
-    <ObfuscarMsBuildTasksAssembly Condition="'$(ObfuscarMsBuildTasksAssembly)' == '' AND Exists('$(MSBuildThisFileDirectory)..\bin\$(Configuration)\net472\Obfuscar.MsBuild.Tasks.dll')">$(MSBuildThisFileDirectory)..\bin\$(Configuration)\net472\Obfuscar.MsBuild.Tasks.dll</ObfuscarMsBuildTasksAssembly>
-    <ObfuscarMsBuildTasksAssembly Condition="'$(ObfuscarMsBuildTasksAssembly)' == '' AND Exists('$(MSBuildThisFileDirectory)..\bin\Release\net472\Obfuscar.MsBuild.Tasks.dll')">$(MSBuildThisFileDirectory)..\bin\Release\net472\Obfuscar.MsBuild.Tasks.dll</ObfuscarMsBuildTasksAssembly>
-    <ObfuscarMsBuildTasksAssembly Condition="'$(ObfuscarMsBuildTasksAssembly)' == '' AND Exists('$(MSBuildThisFileDirectory)..\bin\Debug\net472\Obfuscar.MsBuild.Tasks.dll')">$(MSBuildThisFileDirectory)..\bin\Debug\net472\Obfuscar.MsBuild.Tasks.dll</ObfuscarMsBuildTasksAssembly>
+    <_ObfuscarTasksTfm Condition="'$(_ObfuscarTasksTfm)' == '' AND '$(MSBuildRuntimeType)' == 'Core'">netstandard2.0</_ObfuscarTasksTfm>
+    <_ObfuscarTasksTfm Condition="'$(_ObfuscarTasksTfm)' == ''">net472</_ObfuscarTasksTfm>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!-- Installed as a NuGet package: tools\<tfm>\ -->
+    <ObfuscarMsBuildTasksAssembly Condition="'$(ObfuscarMsBuildTasksAssembly)' == '' AND Exists('$(MSBuildThisFileDirectory)..\tools\$(_ObfuscarTasksTfm)\Obfuscar.MsBuild.Tasks.dll')">$(MSBuildThisFileDirectory)..\tools\$(_ObfuscarTasksTfm)\Obfuscar.MsBuild.Tasks.dll</ObfuscarMsBuildTasksAssembly>
+    <!-- Legacy package layout: tools\ (net472 only) -->
+    <ObfuscarMsBuildTasksAssembly Condition="'$(ObfuscarMsBuildTasksAssembly)' == '' AND '$(_ObfuscarTasksTfm)' == 'net472' AND Exists('$(MSBuildThisFileDirectory)..\tools\Obfuscar.MsBuild.Tasks.dll')">$(MSBuildThisFileDirectory)..\tools\Obfuscar.MsBuild.Tasks.dll</ObfuscarMsBuildTasksAssembly>
+    <!-- Building inside this repo: Obfuscar.MsBuild.Tasks\bin\<config>\<tfm>\ -->
+    <ObfuscarMsBuildTasksAssembly Condition="'$(ObfuscarMsBuildTasksAssembly)' == '' AND Exists('$(MSBuildThisFileDirectory)..\..\Obfuscar.MsBuild.Tasks\bin\$(Configuration)\$(_ObfuscarTasksTfm)\Obfuscar.MsBuild.Tasks.dll')">$(MSBuildThisFileDirectory)..\..\Obfuscar.MsBuild.Tasks\bin\$(Configuration)\$(_ObfuscarTasksTfm)\Obfuscar.MsBuild.Tasks.dll</ObfuscarMsBuildTasksAssembly>
+    <ObfuscarMsBuildTasksAssembly Condition="'$(ObfuscarMsBuildTasksAssembly)' == '' AND Exists('$(MSBuildThisFileDirectory)..\..\Obfuscar.MsBuild.Tasks\bin\Release\$(_ObfuscarTasksTfm)\Obfuscar.MsBuild.Tasks.dll')">$(MSBuildThisFileDirectory)..\..\Obfuscar.MsBuild.Tasks\bin\Release\$(_ObfuscarTasksTfm)\Obfuscar.MsBuild.Tasks.dll</ObfuscarMsBuildTasksAssembly>
+    <ObfuscarMsBuildTasksAssembly Condition="'$(ObfuscarMsBuildTasksAssembly)' == '' AND Exists('$(MSBuildThisFileDirectory)..\..\Obfuscar.MsBuild.Tasks\bin\Debug\$(_ObfuscarTasksTfm)\Obfuscar.MsBuild.Tasks.dll')">$(MSBuildThisFileDirectory)..\..\Obfuscar.MsBuild.Tasks\bin\Debug\$(_ObfuscarTasksTfm)\Obfuscar.MsBuild.Tasks.dll</ObfuscarMsBuildTasksAssembly>
   </PropertyGroup>
 
   <UsingTask TaskName="Obfuscate" AssemblyFile="$(ObfuscarMsBuildTasksAssembly)" Condition="'$(ObfuscarMsBuildTasksAssembly)' != ''" />

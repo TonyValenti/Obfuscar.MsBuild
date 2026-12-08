@@ -7,7 +7,7 @@
 		<Description>Build targets interface for Obfuscar</Description>
 		<PackageTags>Obfuscar MSBuild Targets</PackageTags>
 		<Authors>Enner Pérez, Tony Valenti</Authors>
-		<Version>3.0.2</Version>
+		<Version>2.2.53</Version>
 
 		<PackageLicenseExpression>MIT</PackageLicenseExpression>
 		<PackageProjectUrl>https://github.com/ennerperez/msbuild-obfuscar</PackageProjectUrl>
@@ -56,10 +56,32 @@
 		</ProjectReference>
 	</ItemGroup>
 
+	<!--
+		Pack the task assembly for both MSBuild runtimes:
+		  tools\net472          -> loaded by MSBuild.exe / Visual Studio (full framework)
+		  tools\netstandard2.0  -> loaded by 'dotnet build' / 'dotnet publish' (Core MSBuild)
+		The targets file selects between them via $(MSBuildRuntimeType).
+	-->
+	<PropertyGroup>
+		<ObfuscarTasksBin>$(MSBuildThisFileDirectory)..\Obfuscar.MsBuild.Tasks\bin\$(Configuration)\</ObfuscarTasksBin>
+	</PropertyGroup>
+
+	<!--
+		A net472 -> multi-TFM project reference only builds the net472 flavor of the task project.
+		Build it explicitly with no TargetFramework so both net472 and netstandard2.0 outputs exist before packing.
+	-->
+	<Target Name="BuildObfuscarTasksAllTfms" BeforeTargets="PackObfuscarMsBuildTasks">
+		<MSBuild Projects="$(MSBuildThisFileDirectory)..\Obfuscar.MsBuild.Tasks\Obfuscar.MsBuild.Tasks.csproj"
+		         Targets="Build"
+		         Properties="Configuration=$(Configuration)" />
+	</Target>
+
 	<Target Name="PackObfuscarMsBuildTasks" BeforeTargets="_GetPackageFiles">
 		<ItemGroup>
-			<None Include="$(TargetDir)Obfuscar.MsBuild.Tasks.dll" Pack="True" PackagePath="tools" Visible="False" />
-			<None Include="$(TargetDir)Obfuscar.MsBuild.Tasks.pdb" Pack="True" PackagePath="tools" Visible="False" Condition="Exists('$(TargetDir)Obfuscar.MsBuild.Tasks.pdb')" />
+			<None Include="$(ObfuscarTasksBin)net472\Obfuscar.MsBuild.Tasks.dll" Pack="True" PackagePath="tools\net472" Visible="False" />
+			<None Include="$(ObfuscarTasksBin)net472\Obfuscar.MsBuild.Tasks.pdb" Pack="True" PackagePath="tools\net472" Visible="False" Condition="Exists('$(ObfuscarTasksBin)net472\Obfuscar.MsBuild.Tasks.pdb')" />
+			<None Include="$(ObfuscarTasksBin)netstandard2.0\Obfuscar.MsBuild.Tasks.dll" Pack="True" PackagePath="tools\netstandard2.0" Visible="False" />
+			<None Include="$(ObfuscarTasksBin)netstandard2.0\Obfuscar.MsBuild.Tasks.pdb" Pack="True" PackagePath="tools\netstandard2.0" Visible="False" Condition="Exists('$(ObfuscarTasksBin)netstandard2.0\Obfuscar.MsBuild.Tasks.pdb')" />
 		</ItemGroup>
 	</Target>
 
