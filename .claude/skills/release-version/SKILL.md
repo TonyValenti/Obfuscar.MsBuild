@@ -82,10 +82,48 @@ seen before:
 The user performs anything requiring their credentials (nuget.org policy edits,
 `gh auth login`). Never enter API keys yourself.
 
-## Step 5 — After it's published
+## Step 5 — Wait for it to go live, then refresh the local cache
 
-- There's a short **indexing lag** before the version is searchable/restorable;
-  a 404 on the flat-container URL right after a green run is normal.
+After a green workflow run there's a short **indexing lag** before NuGet.org
+actually serves the new version (a 404 right after the run is normal). Poll the
+flat-container package URL until the `.nupkg` is retrievable, then clear the
+local NuGet cache so the user can restore it immediately without waiting out the
+cached "not found" response.
+
+```powershell
+$pkg = 'obfuscar.msbuild'                       # lowercase package id
+$url = "https://api.nuget.org/v3-flatcontainer/$pkg/$VER/$pkg.$VER.nupkg"
+$deadline = (Get-Date).AddMinutes(20)
+$live = $false
+do {
+    try { $live = (Invoke-WebRequest -Method Head -Uri $url -UseBasicParsing -ErrorAction Stop).StatusCode -eq 200 }
+    catch { $live = $false }
+    if (-not $live) {
+        if ((Get-Date) -ge $deadline) { break }
+        Start-Sleep -Seconds 20
+    }
+} while (-not $live)
+
+if ($live) {
+    "$pkg $VER is live on NuGet.org."
+    dotnet nuget locals all --clear            # drop cached index + packages so the new version is seen at once
+} else {
+    "Still not live after 20 min — publish succeeded; this is just indexing lag. Check again later."
+}
+```
+
+- Run the poll loop in the background (it can take several minutes) rather than
+  blocking; report when it goes live.
+- `dotnet nuget locals all --clear` wipes the http-cache (the cached registration
+  responses that otherwise hide a brand-new version) and the global-packages
+  folder. The http-cache is the one that matters here; clearing all is simplest
+  and matches "clear my local nuget cache."
+- If it doesn't appear within the timeout, don't treat it as a failure — the
+  push already succeeded; it's indexing lag. Tell the user it will show up
+  shortly.
+
+## Step 6 — Downstream note
+
 - **Floor-resolution gotcha**: a consumer referencing `Version="X"` resolves to
   the *lowest listed* version ≥ X. Publishing a higher version does not move
   consumers off an older listed version — the older one must be **unlisted** on
