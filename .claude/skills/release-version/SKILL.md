@@ -106,7 +106,7 @@ do {
 
 if ($live) {
     "$pkg $VER is live on NuGet.org."
-    dotnet nuget locals all --clear            # drop cached index + packages so the new version is seen at once
+    dotnet nuget locals http-cache --clear     # drop cached index responses so the new version is seen at once
 } else {
     "Still not live after 20 min — publish succeeded; this is just indexing lag. Check again later."
 }
@@ -114,10 +114,11 @@ if ($live) {
 
 - Run the poll loop in the background (it can take several minutes) rather than
   blocking; report when it goes live.
-- `dotnet nuget locals all --clear` wipes the http-cache (the cached registration
-  responses that otherwise hide a brand-new version) and the global-packages
-  folder. The http-cache is the one that matters here; clearing all is simplest
-  and matches "clear my local nuget cache."
+- Clear **only** `http-cache` (`dotnet nuget locals http-cache --clear`). That's
+  the cache holding the index/registration responses that otherwise hide a
+  brand-new version, so it's all that's needed to see the release. Do **not** use
+  `locals all --clear` — that also wipes the global-packages folder and forces a
+  needless re-download of every package on the next restore.
 - If it doesn't appear within the timeout, don't treat it as a failure — the
   push already succeeded; it's indexing lag. Tell the user it will show up
   shortly.
